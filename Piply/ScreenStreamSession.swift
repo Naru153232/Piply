@@ -18,10 +18,9 @@ final class ScreenStreamSession: NSObject, SCStreamOutput {
         let scale = CGFloat(filter.pointPixelScale)
         let sourceWidth = max(filter.contentRect.width * scale, 1)
         let sourceHeight = max(filter.contentRect.height * scale, 1)
-        // A Retina Chrome window can exceed 5K even though the PiP is only a
-        // fraction of that size. Capturing every source pixel makes Chrome's
-        // compositor and the app copy far more data than the preview can show.
-        let outputScale = min(1, 1920 / sourceWidth, 1080 / sourceHeight)
+        // Preserve enough detail for a large Retina PiP while still avoiding
+        // an unnecessarily expensive full-resolution 5K capture.
+        let outputScale = min(1, 2560 / sourceWidth, 1440 / sourceHeight)
         configuration.width = max(Int((sourceWidth * outputScale).rounded()), 320)
         configuration.height = max(Int((sourceHeight * outputScale).rounded()), 180)
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)

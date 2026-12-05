@@ -181,7 +181,18 @@ final class SourcePickerModel: ObservableObject {
             let orderedWindowIDs = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[CFString: Any]])?.compactMap { ($0[kCGWindowNumber] as? NSNumber)?.uint32Value } ?? []
             let order = Dictionary(uniqueKeysWithValues: orderedWindowIDs.enumerated().map { ($0.element, $0.offset) })
-            let source = candidates.min { order[$0.id, default: .max] < order[$1.id, default: .max] } ?? candidates[0]
+            // Global shortcuts are often pressed while a menu, tooltip, or
+            // transient utility panel is still the application's top window.
+            // Capturing that tiny surface makes it look like the top-left of
+            // the real app was enlarged. Prefer a substantial app window and
+            // use z-order only to choose between those real windows.
+            let substantial = candidates.filter {
+                $0.window.frame.width >= 240 && $0.window.frame.height >= 160
+            }
+            let selectable = substantial.isEmpty ? candidates : substantial
+            let source = selectable.min {
+                order[$0.id, default: .max] < order[$1.id, default: .max]
+            } ?? selectable[0]
             openPiP(source)
         } catch {
             statusMessage = L10n.text("前面アプリのウィンドウ取得に失敗しました: \(error.localizedDescription)", "Failed to load the frontmost app's windows: \(error.localizedDescription)")

@@ -76,7 +76,7 @@ async function updateResolution(session) {
   const sourceScale = Math.max(1, viewport.pixelRatio || 1);
   const target = session.display || { width: 1280, height: 720 };
   // Preserve the tab aspect ratio, including portrait tabs, at display density.
-  const scale = Math.min(sourceScale, 1920 / sourceWidth, 1080 / sourceHeight,
+  const scale = Math.min(sourceScale, 2560 / sourceWidth, 1440 / sourceHeight,
     Math.max(target.width / sourceWidth, target.height / sourceHeight));
   const width = Math.max(2, Math.round(sourceWidth * scale / 2) * 2);
   const height = Math.max(2, Math.round(sourceHeight * scale / 2) * 2);
@@ -114,7 +114,7 @@ async function start(message) {
       audio: false,
       video: { mandatory: {
         chromeMediaSource: 'tab', chromeMediaSourceId: message.streamId,
-        minWidth: 1, minHeight: 1, maxWidth: 1920, maxHeight: 1080, maxFrameRate: 30
+        minWidth: 1, minHeight: 1, maxWidth: 2560, maxHeight: 1440, maxFrameRate: 30
       } }
     });
     if (sessions.get(session.requestId) !== session) { releaseSession(session); return; }
@@ -124,15 +124,15 @@ async function start(message) {
     session.display = { width: 1280, height: 720 };
     await updateResolution(session);
     if (sessions.get(session.requestId) !== session) return;
-    track.contentHint = 'motion';
+    track.contentHint = session.videoElement ? 'motion' : 'detail';
     track.addEventListener('ended', () => fail(session, new Error('Chromeでタブの共有が停止されました。')));
     // No external STUN/TURN servers: both peers are on this Mac.
     const peer = session.peer = new RTCPeerConnection({ iceServers: [] });
     const sender = session.sender = peer.addTrack(track, session.stream);
     const parameters = sender.getParameters();
-    parameters.degradationPreference = 'maintain-framerate';
+    parameters.degradationPreference = session.videoElement ? 'maintain-framerate' : 'maintain-resolution';
     if (parameters.encodings?.length) {
-      parameters.encodings[0].maxBitrate = 8000000;
+      parameters.encodings[0].maxBitrate = 12000000;
       parameters.encodings[0].scaleResolutionDownBy = 1;
       parameters.encodings[0].maxFramerate = 30;
       await sender.setParameters(parameters);

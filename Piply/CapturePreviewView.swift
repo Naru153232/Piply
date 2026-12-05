@@ -85,29 +85,13 @@ final class CapturePreviewView: NSView {
     }
 
     func display(_ sampleBuffer: CMSampleBuffer) {
-        // ScreenCaptureKit's surface can stay fixed while its window changes size.
-        // Crop the padding described by frame metadata, never by pixel color.
-        if let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-           let metadata = (CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
-                as? [[SCStreamFrameInfo: Any]])?.first,
-           let rect = (metadata[.contentRect] as? CGRect) ??
-                (metadata[.contentRect] as? [String: Any]).flatMap({ CGRect(dictionaryRepresentation: $0 as CFDictionary) }),
-           let scaleFactor = Self.number(metadata[.scaleFactor]) {
+        // The stream already scales the complete window into its output surface.
+        // Present that surface intact: applying contentScale to contentRect again
+        // can crop the bottom/right of a downscaled Retina capture.
+        if let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
             let surface = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
-            // contentRect is expressed in source points. When ScreenCaptureKit
-            // scales a resized window into the fixed stream surface, contentScale
-            // is the additional transform needed to locate the actual pixels.
-            // Ignoring it leaves the stream's black padding visible.
-            let contentScale = Self.number(metadata[.contentScale]) ?? 1
-            let pixelScale = scaleFactor * contentScale
-            let content = CGRect(x: rect.minX * pixelScale, y: rect.minY * pixelScale,
-                                 width: rect.width * pixelScale, height: rect.height * pixelScale)
-                .integral
-                .intersection(CGRect(origin: .zero, size: surface))
-            if !content.isEmpty, !content.isNull {
-                configure(sourceSize: surface, cropRect: content)
-                reportSourceSize(content.size)
-            }
+            configure(sourceSize: surface, cropRect: nil)
+            reportSourceSize(surface)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -117,12 +101,6 @@ final class CapturePreviewView: NSView {
         if displayLayer.status == .failed { displayLayer.flush() }
         displayLayer.enqueue(sampleBuffer)
         CATransaction.commit()
-    }
-
-    private static func number(_ value: Any?) -> CGFloat? {
-        if let value = value as? CGFloat { return value }
-        if let value = value as? NSNumber { return CGFloat(value.doubleValue) }
-        return nil
     }
 
     private func reportSourceSize(_ size: CGSize) {
